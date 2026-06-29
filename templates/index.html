@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Reddit Trending Threads</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --text-color: #e0e0e0;
+            --table-border: #333;
+            --th-bg: #1e1e1e;
+            --input-bg: #1e1e1e;
+            --input-text: #e0e0e0;
+            --link-color: #4da6ff;
+        }
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: Arial, sans-serif;
+            margin: 20px;
+        }
+        h1 {
+            color: var(--text-color);
+        }
+        form {
+            margin-bottom: 20px;
+        }
+        label {
+            color: var(--text-color);
+        }
+        input[type="text"], select {
+            background-color: var(--input-bg);
+            color: var(--input-text);
+            border: 1px solid var(--table-border);
+            padding: 5px;
+        }
+        button {
+            background-color: var(--th-bg);
+            color: var(--text-color);
+            border: 1px solid var(--table-border);
+            padding: 5px 10px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #2a2a2a;
+        }
+        fieldset {
+            border: 1px solid var(--table-border);
+            padding: 10px;
+            color: var(--text-color);
+        }
+        legend {
+            color: var(--text-color);
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            border: 1px solid var(--table-border);
+        }
+        th, td {
+            border: 1px solid var(--table-border);
+            padding: 8px;
+            text-align: left;
+        }
+        th {
+            background-color: var(--th-bg);
+            color: var(--text-color);
+        }
+        td {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+        }
+        a {
+            color: var(--link-color);
+        }
+        img {
+            max-width: 100px;
+            height: auto;
+        }
+        /* New styles for column adjustments */
+        .selftext-cell {
+            white-space: normal;
+            word-wrap: break-word;
+            min-width: 200px; /* Expandable minimum */
+            max-width: 400px; /* Prevent over-expansion */
+        }
+        .url-cell {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 150px; /* Collapse if needed */
+        }
+        .num-comments-cell {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 80px; /* Collapse more to give space to preview */
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <h1>Search for Trending Threads</h1>
+    <form id="searchForm">
+        <label for="subreddit">Subreddit (leave blank for overall):</label>
+        <input type="text" id="subreddit" name="subreddit" placeholder="Press Enter to fetch">
+        <label for="limit">Number of items:</label>
+        <select id="limit" name="limit">
+            <option value="10">10</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+        </select>
+        <br><br>
+        <fieldset>
+            <legend>Additional Data:</legend>
+            <label><input type="checkbox" id="include_comments" checked> Include Number of Comments</label><br>
+            <label><input type="checkbox" id="include_author"> Include Author</label><br>
+            <label><input type="checkbox" id="include_selftext" checked> Include Post Body (truncated)</label><br>
+            <label><input type="checkbox" id="include_created"> Include Creation Date</label><br>
+            <label><input type="checkbox" id="include_images" checked> Include Image Previews (if available)</label><br>
+        </fieldset>
+        <button type="submit">Fetch</button>
+    </form>
+    <div id="results"></div>
+
+    <script>
+        const form = document.getElementById('searchForm');
+        const resultsDiv = document.getElementById('results');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const subreddit = document.getElementById('subreddit').value;
+            const limit = document.getElementById('limit').value;
+            const include_comments = document.getElementById('include_comments').checked;
+            const include_author = document.getElementById('include_author').checked;
+            const include_selftext = document.getElementById('include_selftext').checked;
+            const include_created = document.getElementById('include_created').checked;
+            const include_images = document.getElementById('include_images').checked;
+            
+            let url = `/fetch_posts?limit=${limit}${subreddit ? `&subreddit=${subreddit}` : ''}`;
+            if (include_comments) url += '&include_comments=true';
+            if (include_author) url += '&include_author=true';
+            if (include_selftext) url += '&include_selftext=true';
+            if (include_created) url += '&include_created=true';
+            if (include_images) url += '&include_images=true';
+            
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                if (data.error) {
+                    resultsDiv.innerHTML = `<p>Error: ${data.error}</p>`;
+                } else if (data.length === 0) {
+                    resultsDiv.innerHTML = `<p>No results found.</p>`;
+                } else {
+                    // Define fixed column order, conditionally including optional ones
+                    let columnOrder = [];
+                    if (data[0].hasOwnProperty('created')) {
+                        columnOrder.push('created');
+                    }
+                    columnOrder.push('score');
+                    if (data[0].hasOwnProperty('num_comments')) {
+                        columnOrder.push('num_comments');
+                    }
+                    if (data[0].hasOwnProperty('preview_url')) {
+                        columnOrder.push('preview_url');
+                    }
+                    columnOrder.push('title');
+                    if (data[0].hasOwnProperty('author')) {
+                        columnOrder.push('author');
+                    }
+                    if (data[0].hasOwnProperty('selftext')) {
+                        columnOrder.push('selftext');
+                    }
+                    columnOrder.push('url');
+                    columnOrder.push('permalink');
+
+                    // Build table headers
+                    let table = '<table><tr>';
+                    columnOrder.forEach(key => {
+                        let displayKey = key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' ');
+                        table += `<th>${displayKey}</th>`;
+                    });
+                    table += '</tr>';
+
+                    // Build table rows
+                    data.forEach(post => {
+                        table += '<tr>';
+                        columnOrder.forEach(key => {
+                            let value = post[key] || '';
+                            let cellClass = '';
+                            if (key === 'selftext') {
+                                cellClass = ' class="selftext-cell"';
+                            } else if (key === 'url') {
+                                cellClass = ' class="url-cell"';
+                            } else if (key === 'num_comments') {
+                                cellClass = ' class="num-comments-cell"';
+                            }
+                            table += `<td${cellClass}>`;
+                            if (key === 'permalink') {
+                                table += `<a href="${value}" target="_blank">View on Reddit</a>`;
+                            } else if (key === 'url') {
+                                table += `<a href="${value}" target="_blank">${value}</a>`;
+                            } else if (key === 'preview_url' && value) {
+                                table += `<img src="${value}" alt="Preview" style="max-width: 100px; height: auto;">`;
+                            } else {
+                                table += `${value}`;
+                            }
+                            table += '</td>';
+                        });
+                        table += '</tr>';
+                    });
+                    table += '</table>';
+                    resultsDiv.innerHTML = table;
+                }
+            } catch (err) {
+                resultsDiv.innerHTML = `<p>Fetch error: ${err.message}</p>`;
+            }
+        });
+    </script>
+</body>
+</html>
